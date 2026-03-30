@@ -1,0 +1,142 @@
+import json
+import os
+
+import folder_paths
+import numpy as np
+import torch
+from PIL import Image
+from PIL.PngImagePlugin import PngInfo
+from transformers import pipeline
+
+
+class NSFWDetectorSaveImage:
+    """
+    Detects NSFW content using Freepik/nsfw_image_detector and saves images
+    with detection result in the filename prefix.
+
+    Model labels: neutral, low, medium, high
+    If detected level >= threshold → prefix: "{prefix}_nsfw_{level}"
+    Otherwise → prefix: "{prefix}_safe"
+    """
+
+    _classifier = None
+    LEVEL_ORDER = {"neutral": 0, "low": 1, "medium": 2, "high": 3}
+
+    def __init__(self):
+        self.output_dir = folder_paths.get_output_directory()
+        self.type = "output"
+        self.compress_level = 4
+
+    @classmethod
+    def INPUT_TYPES(s):
+        return {
+            "required": {
+                "images": ("IMAGE",),
+                "filename_prefix": ("STRING", {"default": "ComfyUI"}),
+                "nsfw_threshold": (["low", "medium", "high"], {"default": "medium"}),
+            },
+            "hidden": {
+                "prompt": "PROMPT",
+                "extra_pnginfo": "EXTRA_PNGINFO",
+            },
+        }
+
+    RETURN_TYPES = ("IMAGE", "STRING", "FLOAT")
+    RETURN_NAMES = ("images", "nsfw_level", "nsfw_score")
+    FUNCTION = "detect_and_save"
+    OUTPUT_NODE = True
+    CATEGORY = "image"
+
+    @classmethod
+    def _load_classifier(cls):
+        if cls._classifier is None:
+            device = 0 if torch.cuda.is_available() else -1
+            cls._classifier = pipeline(
+                "image-classification",
+                model="Freepik/nsfw_image_detector",
+                device=device,
+            )
+        return cls._classifier
+
+    def detect_and_save(
+        self, images, filename_prefix, nsfw_threshold, prompt=None, extra_pnginfo=None
+    ):
+        classifier = self._load_classifier()
+
+        # Detect on all images in the batch, use the worst result
+        worst_level = "neutral"
+        worst_score = 0.0
+
+        for img_tensor in images:
+            pil_img = Image.fromarray(
+                np.clip(255.0 * img_tensor.cpu().numpy(), 0, 255).astype(np.uint8)
+            )
+            results = classifier(pil_img)
+            top = max(results, key=lambda x: x["score"])
+            if self.LEVEL_ORDER.get(top["label"], 0) > self.LEVEL_ORDER.get(
+                worst_level, 0
+            ):
+                worst_level = top["label"]
+                worst_score = top["score"]
+
+        # Determine if NSFW based on threshold
+        is_nsfw = self.LEVEL_ORDER.get(worst_level, 0) >= self.LEVEL_ORDER[
+            nsfw_threshold
+        ]
+
+        # Build filename prefix with marker
+        if is_nsfw:
+            save_prefix = f"{filename_prefix}_flagged_{worst_level}"
+        else:
+            save_prefix = f"{filename_prefix}"
+
+        # Save images following ComfyUI's SaveImage pattern
+        (
+            full_output_folder,
+            filename,
+            counter,
+            subfolder,
+            save_prefix,
+        ) = folder_paths.get_save_image_path(
+            save_prefix, self.output_dir, images[0].shape[1], images[0].shape[0]
+        )
+
+        ui_results = []
+        for batch_number, image in enumerate(images):
+            i = 255.0 * image.cpu().numpy()
+            img = Image.fromarray(np.clip(i, 0, 255).astype(np.uint8))
+
+            metadata = PngInfo()
+            if prompt is not None:
+                metadata.add_text("prompt", json.dumps(prompt))
+            if extra_pnginfo is not None:
+                for x in extra_pnginfo:
+                    metadata.add_text(x, json.dumps(extra_pnginfo[x]))
+            metadata.add_text("nsfw_level", worst_level)
+            metadata.add_text("nsfw_score", str(worst_score))
+
+            fname = filename.replace("%batch_num%", str(batch_number))
+            file = f"{fname}_{counter:05}_.png"
+            img.save(
+                os.path.join(full_output_folder, file),
+                pnginfo=metadata,
+                compress_level=self.compress_level,
+            )
+            ui_results.append(
+                {"filename": file, "subfolder": subfolder, "type": self.type}
+            )
+            counter += 1
+
+        return {
+            "ui": {"images": ui_results},
+            "result": (images, worst_level, worst_score),
+        }
+
+
+NODE_CLASS_MAPPINGS = {
+    "NSFWDetectorSaveImage": NSFWDetectorSaveImage,
+}
+
+NODE_DISPLAY_NAME_MAPPINGS = {
+    "NSFWDetectorSaveImage": "NSFW Detector + Save Image",
+}
