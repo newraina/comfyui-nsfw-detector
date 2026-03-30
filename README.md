@@ -1,0 +1,59 @@
+# ComfyUI NSFW Detector
+
+A ComfyUI custom node that detects NSFW content using [Freepik/nsfw_image_detector](https://huggingface.co/Freepik/nsfw_image_detector) (EVA-based, ~86MB) and saves images with detection results in the filename.
+
+## Node: NSFW Detector + Save Image
+
+Drop-in replacement for `SaveImage` with built-in NSFW detection.
+
+### Inputs
+
+| Name | Type | Description |
+|------|------|-------------|
+| images | IMAGE | Input images |
+| filename_prefix | STRING | Filename prefix (default: `ComfyUI`) |
+| nsfw_threshold | `low` / `medium` / `high` | Detection threshold (default: `medium`) |
+
+### Outputs
+
+| Name | Type | Description |
+|------|------|-------------|
+| images | IMAGE | Passthrough (for chaining) |
+| nsfw_level | STRING | Detected level: `neutral` / `low` / `medium` / `high` |
+| nsfw_score | FLOAT | Confidence score of the detected level |
+
+### Filename convention
+
+- Normal: `{prefix}_00001_.png`
+- Flagged: `{prefix}_flagged_{level}_00001_.png`
+
+## Installation
+
+Clone into ComfyUI's `custom_nodes` directory:
+
+```bash
+cd ComfyUI/custom_nodes
+git clone https://github.com/newraina/comfyui-nsfw-detector.git
+pip install -r comfyui-nsfw-detector/requirements.txt
+```
+
+## Pre-download model
+
+The model is downloaded from HuggingFace on first use by default. To pre-download, place model files in `ComfyUI/models/nsfw_detector/`:
+
+```
+models/nsfw_detector/
+  config.json
+  model.safetensors
+```
+
+If you're using [comfyui-api](https://github.com/SaladTechnologies/comfyui-api), add to `manifest.yml`:
+
+```yaml
+models:
+  before_start:
+    - url: https://huggingface.co/Freepik/nsfw_image_detector/resolve/main/config.json
+      local_path: models/nsfw_detector/config.json
+    - url: https://huggingface.co/Freepik/nsfw_image_detector/resolve/main/model.safetensors
+      local_path: models/nsfw_detector/model.safetensors
+```

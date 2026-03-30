@@ -15,12 +15,17 @@ class NSFWDetectorSaveImage:
     with detection result in the filename prefix.
 
     Model labels: neutral, low, medium, high
-    If detected level >= threshold → prefix: "{prefix}_nsfw_{level}"
-    Otherwise → prefix: "{prefix}_safe"
+    If detected level >= threshold → prefix: "{prefix}_flagged_{level}"
+    Otherwise → prefix: "{prefix}"
+
+    Model loading priority:
+    1. ComfyUI models dir: {comfyui}/models/nsfw_detector/
+    2. HuggingFace hub: Freepik/nsfw_image_detector
     """
 
     _classifier = None
     LEVEL_ORDER = {"neutral": 0, "low": 1, "medium": 2, "high": 3}
+    HF_MODEL_ID = "Freepik/nsfw_image_detector"
 
     def __init__(self):
         self.output_dir = folder_paths.get_output_directory()
@@ -48,12 +53,23 @@ class NSFWDetectorSaveImage:
     CATEGORY = "image"
 
     @classmethod
+    def _resolve_model_path(cls):
+        """Check if model exists locally in ComfyUI models dir, otherwise use HF hub."""
+        local_dir = os.path.join(folder_paths.models_dir, "nsfw_detector")
+        if os.path.isdir(local_dir) and os.path.isfile(
+            os.path.join(local_dir, "model.safetensors")
+        ):
+            return local_dir
+        return cls.HF_MODEL_ID
+
+    @classmethod
     def _load_classifier(cls):
         if cls._classifier is None:
+            model_path = cls._resolve_model_path()
             device = 0 if torch.cuda.is_available() else -1
             cls._classifier = pipeline(
                 "image-classification",
-                model="Freepik/nsfw_image_detector",
+                model=model_path,
                 device=device,
             )
         return cls._classifier
