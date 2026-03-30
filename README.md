@@ -12,7 +12,7 @@ Drop-in replacement for `SaveImage` with built-in NSFW detection.
 |------|------|-------------|
 | images | IMAGE | Input images |
 | filename_prefix | STRING | Filename prefix (default: `ComfyUI`) |
-| nsfw_threshold | `low` / `medium` / `high` | Detection threshold (default: `medium`) |
+| nsfw_threshold | `low` / `medium` / `high` | Detection threshold (default: `medium`). See [Threshold levels](#threshold-levels) |
 
 ### Outputs
 
@@ -21,6 +21,16 @@ Drop-in replacement for `SaveImage` with built-in NSFW detection.
 | images | IMAGE | Passthrough (for chaining) |
 | nsfw_level | STRING | Detected level: `neutral` / `low` / `medium` / `high` |
 | nsfw_score | FLOAT | Confidence score of the detected level |
+
+### Threshold levels
+
+The model classifies images into 4 levels: `neutral`, `low`, `medium`, `high`. The `nsfw_threshold` parameter controls the minimum level that triggers a flag — images at or above the threshold are flagged.
+
+| Threshold | Flagged levels | Passed levels | Strictness |
+|-----------|---------------|---------------|------------|
+| `low` | low, medium, high | neutral only | Strictest |
+| `medium` | medium, high | neutral, low | Balanced |
+| `high` | high only | neutral, low, medium | Most lenient |
 
 ### Filename convention
 
