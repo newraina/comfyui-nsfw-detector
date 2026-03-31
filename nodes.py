@@ -74,11 +74,13 @@ class NSFWDetectorSaveImage:
             )
         return cls._classifier
 
+    @torch.compiler.disable
+    def _classify(self, pil_img):
+        return self._load_classifier()(pil_img)
+
     def detect_and_save(
         self, images, filename_prefix, nsfw_threshold, prompt=None, extra_pnginfo=None
     ):
-        classifier = self._load_classifier()
-
         # Detect on all images in the batch, use the worst result
         worst_level = "neutral"
         worst_score = 0.0
@@ -87,7 +89,7 @@ class NSFWDetectorSaveImage:
             pil_img = Image.fromarray(
                 np.clip(255.0 * img_tensor.cpu().numpy(), 0, 255).astype(np.uint8)
             )
-            results = classifier(pil_img)
+            results = self._classify(pil_img)
             top = max(results, key=lambda x: x["score"])
             if self.LEVEL_ORDER.get(top["label"], 0) > self.LEVEL_ORDER.get(
                 worst_level, 0
