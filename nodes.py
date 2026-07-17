@@ -40,6 +40,11 @@ class NSFWDetectorSaveImage:
                 "filename_prefix": ("STRING", {"default": "ComfyUI"}),
                 "nsfw_threshold": (["low", "medium", "high"], {"default": "medium"}),
             },
+            "optional": {
+                "format": (["png", "webp", "jpeg"], {"default": "png"}),
+                "quality": ("INT", {"default": 90, "min": 1, "max": 100}),
+                "lossless": ("BOOLEAN", {"default": False}),
+            },
             "hidden": {
                 "prompt": "PROMPT",
                 "extra_pnginfo": "EXTRA_PNGINFO",
@@ -79,7 +84,15 @@ class NSFWDetectorSaveImage:
         return self._load_classifier()(pil_img)
 
     def detect_and_save(
-        self, images, filename_prefix, nsfw_threshold, prompt=None, extra_pnginfo=None
+        self,
+        images,
+        filename_prefix,
+        nsfw_threshold,
+        format="png",
+        quality=90,
+        lossless=False,
+        prompt=None,
+        extra_pnginfo=None,
     ):
         # Detect on all images in the batch, use the worst result
         worst_level = "neutral"
@@ -133,13 +146,16 @@ class NSFWDetectorSaveImage:
             metadata.add_text("nsfw_level", worst_level)
             metadata.add_text("nsfw_score", str(worst_score))
 
+            ext = {"png": "png", "webp": "webp", "jpeg": "jpg"}[format]
             fname = filename.replace("%batch_num%", str(batch_number))
-            file = f"{fname}_{counter:05}_.png"
-            img.save(
-                os.path.join(full_output_folder, file),
-                pnginfo=metadata,
-                compress_level=self.compress_level,
-            )
+            file = f"{fname}_{counter:05}_.{ext}"
+            path = os.path.join(full_output_folder, file)
+            if format == "png":
+                img.save(path, pnginfo=metadata, compress_level=self.compress_level)
+            elif format == "webp":
+                img.save(path, format="WEBP", quality=quality, lossless=lossless)
+            else:  # jpeg
+                img.convert("RGB").save(path, format="JPEG", quality=quality)
             ui_results.append(
                 {"filename": file, "subfolder": subfolder, "type": self.type}
             )
