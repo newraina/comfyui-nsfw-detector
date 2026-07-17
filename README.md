@@ -13,6 +13,9 @@ Drop-in replacement for `SaveImage` with built-in NSFW detection.
 | images | IMAGE | Input images |
 | filename_prefix | STRING | Filename prefix (default: `ComfyUI`) |
 | nsfw_threshold | `low` / `medium` / `high` | Detection threshold (default: `medium`). See [Threshold levels](#threshold-levels) |
+| format | `png` / `webp` / `jpeg` | Output image format (default: `png`) |
+| quality | INT | Encode quality 1-100 (default: `90`). Only applies to `webp` / `jpeg`; ignored for `png` |
+| lossless | BOOLEAN | Lossless WebP (default: `False`). Only applies to `webp`; when enabled, `quality` acts as compression effort |
 
 ### Outputs
 
@@ -36,6 +39,8 @@ The model classifies images into 4 levels: `neutral`, `low`, `medium`, `high`. T
 
 - Normal: `{prefix}_00001_.png`
 - Flagged: `{prefix}_flagged_{level}_00001_.png`
+
+The extension follows the `format` input: `.png` / `.webp` / `.jpg`.
 
 ## Installation
 
